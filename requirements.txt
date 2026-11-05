@@ -35,13 +35,13 @@ nbstripout      # remove output from jupyter notebooks
 
 # --------- others --------- #
 python-dotenv   # loading env variables from .env file
-rich            # beautiful text formatting in terminal
+rich<13         # rich>=13 causes IndexError with pytorch-lightning 1.8
 pytest          # tests
 # sh              # for running bash commands in some tests
 pudb            # debugger
 
 matplotlib
-numpy
+numpy<2.0.0    # numpy 2.0 removed np.Inf required by pytorch-lightning 1.8
 sdeint
 torchdyn
 scipy

@@ -590,7 +590,7 @@ class SimulatedDataModule(LightningDataModule):
         data_path = os.path.join(self.folder, name)
         if os.path.exists(data_path):
             log.info(f"Loading data from {data_path}")
-            data_dict = torch.load(data_path)
+            data_dict = torch.load(data_path, weights_only=False)
             self.data, self.GC = data_dict["data"], data_dict["GC"]
         else:
             sim_fn, p = self.parse_system(system, p)
@@ -743,7 +743,7 @@ class UnidentifiableSimulatedDataModule(SimulatedDataModule):
         data_path = os.path.join(self.folder, name)
         if os.path.exists(data_path):
             log.info(f"Loading data from {data_path}")
-            data_dict = torch.load(data_path)
+            data_dict = torch.load(data_path, weights_only=False)
             self.data, self.GC = data_dict["data"], data_dict["GC"]
         else:
             sim_fn, p = self.parse_system(system, p)
@@ -866,7 +866,7 @@ class SimulatedVelocityDataModule(SimulatedDataModule):
         data_path = os.path.join(self.folder, name)
         if os.path.exists(data_path):
             log.info(f"Loading data from {data_path}")
-            data_dict = torch.load(data_path)
+            data_dict = torch.load(data_path, weights_only=False)
             self.data, self.velocity, self.GC = (
                 data_dict["data"],
                 data_dict["velocity"],
@@ -989,7 +989,7 @@ class UnidentifiableSimulatedVelocityDataModule(SimulatedVelocityDataModule):
         data_path = os.path.join(self.folder, name)
         if os.path.exists(data_path):
             log.info(f"Loading data from {data_path}")
-            data_dict = torch.load(data_path)
+            data_dict = torch.load(data_path, weights_only=False)
             self.data, self.velocity, self.GC = (
                 data_dict["data"],
                 data_dict["velocity"],

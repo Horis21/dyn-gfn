@@ -156,3 +156,8 @@ slurm*.out
 # Ignores for public repor
 scripts/
 notebooks/
+
+# AI
+.agents
+.gemini
+skills

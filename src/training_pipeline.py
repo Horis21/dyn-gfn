@@ -58,7 +58,7 @@ def train(config: DictConfig) -> Optional[float]:
             # print(model_dict.keys())
             # PATH = "/home/mila/l/lazar.atanackovic/structure_recovery/logs/models/per_node_linear_tcg/checkpoints/last.ckpt"
             PATH = config.model["path"]
-            checkpoint = torch.load(PATH)
+            checkpoint = torch.load(PATH, weights_only=False)
             pretrained_dict = checkpoint["state_dict"]
             # print(pretrained_dict.keys())
             pretrained_dict = {
