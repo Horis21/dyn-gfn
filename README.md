@@ -85,6 +85,75 @@ You can override any parameter from command line like this
 python train.py trainer.max_epochs=20 datamodule.batch_size=64
 ```
 
+## Epidemic benchmark
+
+Four methods infer the structure and parameters `(G, θ)` of the epidemic 2TPRM from
+simulated epidemics (see [docs/epidemic_extension.md](docs/epidemic_extension.md)):
+`dyn_gfn_hypernet`, `dyn_gfn_jsp`, `dyn_dibs` and `dyn_bcd`. The benchmark fits each of
+them on the same data `D_t` at several time checkpoints `t` and scores the posterior
+samples with one evaluation module, [src/eval/epidemic_eval.py](src/eval/epidemic_eval.py).
+
+One run is one `(method, cell, seed)`, where a *cell* is a data configuration. The
+dataset depends on the cell and the seed only, so every method sees identical data.
+
+```bash
+# one run with the quick settings (CPU, about 20 seconds)
+python benchmark.py method=dyn_gfn_jsp cell=base seed=0
+```
+
+```bash
+# quick grid: 4 methods x 4 cells x 2 seeds on tiny instances (K = 1), CPU, about 5 minutes
+python benchmark.py -m grid=quick
+```
+
+```bash
+# full grid: 4 methods x 11 cells x 5 seeds = 220 runs, on SLURM with a GPU per job
+python benchmark.py -m grid=full launcher=mila_cluster
+```
+
+The full grid varies one hyperparameter at a time around the base point (`N = 20`,
+`K = 3`, `T = 10`, `p_contact = 0.3`, edge probability 0.3, 100 epidemics): `N` in
+{10, 20, 50}, `K` in {1, 3, 5}, `T` in {5, 10, 20}, `p_contact` in {0.1, 0.3, 0.5} and
+the edge probability in {0.2, 0.3, 0.5}. `test_policy` and the test budget `B` are
+grid axes too, but only `test_policy="all"` is implemented; any other value stops the
+run with `NotImplementedError`. Launchers are in [configs/launcher/](configs/launcher/);
+without `launcher=...` the runs execute one after another on the local machine (add
+`accelerator=cpu` if there is no GPU).
+
+Each run writes `results.csv` (tidy: method × configuration × seed × `t` × metric) and
+`artifacts/t<t>/` under
+`logs/benchmark/multiruns/<name>/<date>/<method>/<cell>/seed<seed>/`. Tables and plots:
+
+```bash
+python benchmark_report.py logs/benchmark/multiruns/epidemic_benchmark_quick/<date>
+```
+
+This writes `<dir>/report/`:
+
+| file | content |
+|---|---|
+| `results.csv` | all runs, tidy |
+| `summary.csv`, `summary.md` | mean ± std over seeds per method, cell, `t` and metric |
+| `vs_t/<metric>.png` | metric against the amount of temporal data (base cell) |
+| `vs_<hyperparameter>/<metric>.png` | metric at the last checkpoint against each swept hyperparameter |
+| `graphs.txt`, `edge_marginals_<cell>_seed<seed>.png` | ground-truth graph against the most probable sampled graphs and the posterior edge marginals |
+| `theta_errors.csv`, `theta_<cell>_seed<seed>.md`, `theta_scatter.png` | inferred against ground-truth parameters |
+
+To regenerate results, rerun the grid command (datasets are cached under `data/` and
+are reproduced from the seed if deleted) and then the report command. Useful overrides:
+
+| override | meaning |
+|---|---|
+| `budget.n_steps=2000` | optimiser steps per fit; the compute budget, identical for all methods |
+| `budget.n_samples=1000` | posterior samples used for the evaluation |
+| `refit=warm budget.warm_steps=500` | continue from the previous checkpoint instead of refitting from scratch |
+| `checkpoints.fractions=[0.25,0.5,0.75,1.0]` | checkpoints `t = round(f·T)` observed slices |
+| `data.heldout_fraction=0.2` | epidemics kept out of `D_t` for the predictive metrics |
+| `seed=0,1,2` | seeds of a grid; comma lists for `method` and `cell` likewise replace what the grid file sweeps |
+
+Grids are defined in [configs/grid/](configs/grid/) and the defaults in
+[configs/benchmark.yaml](configs/benchmark.yaml).
+
 ## Project Structure
 
 The directory structure of new project looks like this:

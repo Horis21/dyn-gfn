@@ -1,0 +1,58 @@
+# @package _global_
+#
+# Full grid: one hyperparameter at a time around the base point, 5 seeds.
+#   python benchmark.py -m grid=full launcher=mila_cluster
+# 4 methods x 11 cells x 5 seeds = 220 runs, 4 checkpoints each (GPU recommended).
+# test_policy and B are grid axes with the single implemented value ("all", 0).
+
+name: "epidemic_benchmark_full"
+
+data:
+  N: 20
+  K: 3
+  T: 10
+  n_epidemics: 100
+  p_contact: 0.3
+  edge_prob: 0.3
+  beta_inf_mean: -3.0
+  test_policy: "all"
+  B: 0
+  heldout_fraction: 0.2
+
+cells:
+  base: {}
+  N_10: {N: 10}
+  N_50: {N: 50}
+  K_1: {K: 1}
+  K_5: {K: 5}
+  T_5: {T: 5}
+  T_20: {T: 20}
+  p_contact_0.1: {p_contact: 0.1}
+  p_contact_0.5: {p_contact: 0.5}
+  edge_prob_0.2: {edge_prob: 0.2}
+  edge_prob_0.5: {edge_prob: 0.5}
+
+budget:
+  n_steps: 2000
+  warm_steps: 500
+  n_samples: 1000
+accelerator: "gpu"
+
+methods:
+  dyn_gfn_hypernet:
+    alpha: 0.5
+    env_batch_size: 128
+  dyn_gfn_jsp:
+    alpha: 0.5
+    env_batch_size: 128
+  dyn_dibs:
+    n_ens: 128
+  dyn_bcd:
+    n_ens: 128
+
+hydra:
+  sweeper:
+    params:
+      method: dyn_gfn_hypernet,dyn_gfn_jsp,dyn_dibs,dyn_bcd
+      cell: base,N_10,N_50,K_1,K_5,T_5,T_20,p_contact_0.1,p_contact_0.5,edge_prob_0.2,edge_prob_0.5
+      seed: 0,1,2,3,4

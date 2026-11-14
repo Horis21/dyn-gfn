@@ -211,3 +211,11 @@ class NODELitModule(LightningModule):
             "name": "exponential_scheduler",
         }
         return [opt], [lr_scheduler]
+
+    def lr_scheduler_step(self, scheduler, optimizer_idx, metric):
+        """Lightning's default logic. Overridden because Lightning 1.8 does not
+        recognise the scheduler base class of torch >= 2.0 and otherwise refuses it."""
+        if metric is None:
+            scheduler.step()
+        else:
+            scheduler.step(metric)

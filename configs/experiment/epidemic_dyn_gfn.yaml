@@ -1,0 +1,48 @@
+# @package _global_
+#
+# DynGFN on the epidemic 2TPRM (fully observed infection). Run with
+# python train.py experiment=epidemic_dyn_gfn
+# quick test: python train.py experiment=epidemic_dyn_gfn trainer.max_epochs=20 trainer.min_epochs=1 trainer.check_val_every_n_epoch=10
+
+defaults:
+  - override /model: epidemic_dyn_gfn
+  - override /datamodule: epidemic
+  - override /logger:
+      - csv
+  - override /trainer: gpu
+name: "epidemic_dyn_gfn"
+
+seed: 0
+
+datamodule:
+  N: 20
+  K: 3
+  T: 10
+  n_epidemics: 100
+  beta_inf_mean: -3.0 # slower spread than the datamodule default: more S -> I events to learn from
+  test_policy: "all"
+  # larger than the training set: every batch is all of D, so the reward is exact
+  batch_size: 100000
+  seed: 0
+
+model:
+  env_batch_size: 128
+  eval_batch_size: 1000
+  loss_fn: "detailed_balance"
+  alpha: 0.5
+  alpha_decay: 0.99 # one batch per epoch, so decay slowly
+  hidden_dim: 128
+  lr: 1e-3
+  energy_lr: 1e-3
+  gfn_freq: 10 # one batch per epoch (full batch), so several steps per batch
+  energy_freq: 10
+  temperature: 1.0
+
+trainer:
+  max_epochs: 300
+  min_epochs: 300
+  check_val_every_n_epoch: 25
+
+callbacks:
+  early_stopping:
+    patience: 1000 # val/loss keeps moving while the hypernetwork trains

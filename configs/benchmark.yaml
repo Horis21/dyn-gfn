@@ -1,0 +1,87 @@
+# @package _global_
+#
+# Benchmark of DynGFN-hypernet, DynGFN-JSP, Dyn-DiBS and Dyn-BCD on synthetic epidemics.
+# One run = one (method, cell, seed); a grid is a multirun over those three keys:
+#   python benchmark.py -m grid=quick
+#   python benchmark.py -m grid=full launcher=mila_cluster
+# Results: <run dir>/results.csv (tidy: method x config x seed x t x metric) and
+# <run dir>/artifacts/t<t>/. Report: python benchmark_report.py <sweep dir>
+
+defaults:
+  - _self_
+  - grid: quick
+  - launcher: null # e.g. launcher=mila_cluster (configs/launcher/) for the full grid
+  - optional local: default.yaml
+  - override hydra/hydra_logging: colorlog
+  - override hydra/job_logging: colorlog
+
+name: "epidemic_benchmark"
+original_work_dir: ${hydra:runtime.cwd}
+config_dir: ${original_work_dir}/configs
+data_dir: ${original_work_dir}/data/
+
+# --- what one run is ---
+method: "dyn_gfn_hypernet" # dyn_gfn_hypernet | dyn_gfn_jsp | dyn_dibs | dyn_bcd
+cell: "base" # a key of `cells`: the data configuration
+seed: 0 # dataset seed and model seed; the dataset depends on (cell, seed) only
+
+# --- data: EpidemicDataModule arguments shared by all cells (the grid file sets them) ---
+data:
+  N: 20
+  K: 3
+  T: 10
+  n_epidemics: 100
+  p_contact: 0.3
+  edge_prob: 0.3 # sets p_intra = p_self = p_contact_edge
+  beta_inf_mean: -3.0
+  test_policy: "all" # only "all" is implemented; other policies raise NotImplementedError
+  B: 0 # test budget (ignored by test_policy="all")
+  heldout_fraction: 0.2 # epidemics kept out of D_t for the predictive metrics
+# name -> overrides of `data`; the grid file defines them
+cells:
+  base: {}
+
+# --- posterior updating over time ---
+checkpoints:
+  fractions: [0.25, 0.5, 0.75, 1.0] # t = round(f * T) observed slices, clipped to [2, T]
+refit: "scratch" # "scratch": independent fit on D_t at every t | "warm": continue from the previous t
+
+# --- matched compute: the same number of optimiser steps for every method ---
+budget:
+  n_steps: 1000 # optimiser steps per fit (one full-batch step = one epoch)
+  warm_steps: 250 # steps per later checkpoint when refit="warm"
+  n_samples: 1000 # posterior samples drawn for the evaluation
+accelerator: "cpu"
+
+# uniform exploration of the GFN methods: alpha decays to alpha * final_fraction over a fit
+exploration:
+  final_fraction: 0.01
+
+# per-method overrides of configs/model/<method>.yaml
+methods:
+  dyn_gfn_hypernet:
+    alpha: 0.5
+    env_batch_size: 64
+  dyn_gfn_jsp:
+    alpha: 0.5
+    env_batch_size: 64
+  dyn_dibs:
+    n_ens: 64
+  dyn_bcd:
+    n_ens: 64
+
+# --- evaluation (src/eval/epidemic_eval.py) ---
+eval:
+  exact_max_free: 12 # exact posterior over G only if there are at most this many free edges
+  n_predictive_samples: 200
+  n_forecast_samples: 20
+  top_k: 5 # most probable sampled graphs compared with the ground truth
+
+hydra:
+  job:
+    chdir: True
+  run:
+    dir: logs/benchmark/runs/${name}/${now:%Y-%m-%d}_${now:%H-%M-%S}
+  sweep:
+    dir: logs/benchmark/multiruns/${name}/${now:%Y-%m-%d}_${now:%H-%M-%S}
+    subdir: ${method}/${cell}/seed${seed}

@@ -1,0 +1,55 @@
+# @package _global_
+#
+# Quick grid: tiny instances (K = 1, so the exact posterior over G is available), CPU,
+# a few minutes.  python benchmark.py -m grid=quick
+# 4 methods x 4 cells x 2 seeds = 32 runs, 3 checkpoints each.
+
+name: "epidemic_benchmark_quick"
+
+data:
+  N: 6
+  K: 1
+  T: 6
+  n_epidemics: 20
+  p_contact: 0.5
+  edge_prob: 0.5
+  beta_inf_mean: -1.0
+  heldout_fraction: 0.2
+
+# one hyperparameter changed at a time around the base point
+cells:
+  base: {}
+  N_12: {N: 12}
+  p_contact_0.2: {p_contact: 0.2}
+  edge_prob_0.2: {edge_prob: 0.2}
+
+checkpoints:
+  fractions: [0.34, 0.67, 1.0] # t = 2, 4, 6
+
+budget:
+  n_steps: 150
+  warm_steps: 50
+  n_samples: 1000
+accelerator: "cpu"
+
+methods:
+  dyn_gfn_hypernet:
+    alpha: 0.5
+    env_batch_size: 64
+    lr: 5e-3
+    energy_lr: 1e-2
+  dyn_gfn_jsp:
+    alpha: 0.5
+    env_batch_size: 64
+    lr: 3e-3
+  dyn_dibs:
+    n_ens: 64
+  dyn_bcd:
+    n_ens: 64
+
+hydra:
+  sweeper:
+    params:
+      method: dyn_gfn_hypernet,dyn_gfn_jsp,dyn_dibs,dyn_bcd
+      cell: base,N_12,p_contact_0.2,edge_prob_0.2
+      seed: 0,1

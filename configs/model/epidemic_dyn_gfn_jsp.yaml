@@ -1,0 +1,61 @@
+_target_: src.models.epidemic_jsp_gfn_module.EpidemicDynGFNJSPModule
+
+# DynGFN-JSP: one GFlowNet builds G edge by edge and, on the stop action, samples
+# theta ~ P_F(theta | G) (PyTorch port of JSP-GFN, Deleu et al. 2023).
+# K, M and test_policy are read from the datamodule config (dm_conf); only
+# test_policy="all" (fully observed infection) is supported.
+
+# --- network ---
+backbone: "mlp" # "mlp" (flattened state, as DynGFN-hypernet) | "gnn" (graph network + self-attention, as JSP)
+hidden_dim: 128
+theta_head: "full" # "full" (one full-covariance Gaussian per child attribute) | "diag"
+theta_hidden_dims: [128]
+num_theta_samples: 1 # samples of theta per graph in the loss
+
+# --- exploration ---
+exploration: "on_policy" # "on_policy" | "replay"
+env_batch_size: 64 # on_policy: trajectories per step; replay: persistent environments
+# on_policy: a uniformly random valid action with probability alpha * alpha_decay^epoch
+alpha: 0.0
+alpha_decay: 0.5
+# replay (as JSP): buffer of edge transitions, prefilled with the uniform policy; the
+# probability of acting uniformly decays linearly from 1 to min_exploration
+replay_capacity: 100000
+replay_batch_size: 128
+prefill: 100
+min_exploration: 0.1
+exploration_steps: 1000
+
+# --- optimisation ---
+steps_per_batch: 1 # optimiser steps per data batch
+transition_chunk_size: 256 # transitions per backward pass (gradient accumulation; memory only)
+lr: 1e-3
+lr_decay: 1.0 # multiplied into lr after every epoch (not in JSP)
+grad_clip: null # gradient-norm clipping (not in JSP)
+delta: 1.0 # Huber threshold of the sub-trajectory balance loss
+normalization: 1.0 # balance error / normalization before the Huber loss; "dataset" = #individual-transitions (JSP)
+# logits * logit_scale: a number, "dataset" (n_obs), "sqrt_dataset", or null = same as normalization (JSP).
+# With many observations the policy has to express very large log-ratios; 1 does not train there.
+logit_scale: "sqrt_dataset"
+diff_weight: 0.5 # weight of the differential penalty on d/dtheta [log R - log P_F(theta | G)] (0.5 in JSP)
+density_gradient: True # False: the density term of the balance loss does not train the Gaussian head
+
+# --- reward R(G, theta) = P(D | G, theta, G_C, M) P(theta | G) P(G): identical to DynGFN-hypernet ---
+temperature: 1.0
+# null = the datamodule generating value (p_intra, theta_intra_mean, ...)
+rho_intra: null
+rho_self: null
+rho_contact: null
+theta_intra_mean: null
+theta_intra_std: null
+theta_self_mean: null
+theta_self_std: null
+theta_contact_mean: null
+theta_contact_std: null
+beta_feature_mean: null
+beta_feature_std: null
+beta_inf_mean: null
+beta_inf_std: null
+
+# --- evaluation ---
+eval_batch_size: 500

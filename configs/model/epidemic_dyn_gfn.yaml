@@ -1,0 +1,48 @@
+_target_: src.models.epidemic_gfn_module.EpidemicDynGFNModule
+
+# K, M and test_policy are read from the datamodule config (dm_conf); only
+# test_policy="all" (fully observed infection) is supported.
+
+# --- GFlowNet: joint over the stacked (3, K+1, K+1) template adjacency ---
+env_batch_size: 64
+eval_batch_size: 500
+uniform_backwards: True
+hidden_dim: 128
+loss_fn: "detailed_balance" # "detailed_balance" | "trajectory_balance"
+alpha: 0.0 # a uniformly random valid action is taken with prob. alpha * alpha_decay^epoch
+alpha_decay: 0.5
+confidence: 0.0
+n_steps: 0 # always zero: trajectories end with the stop action
+lr: 1e-3
+z_lr: 1e-2 # only used by trajectory_balance
+
+# --- theta = h(G): one PerNodeHyperMLP per child attribute ---
+hyper: "per_node_mlp"
+hyper_hidden_dims: [64, 64, 64]
+energy_lr: 1e-3
+gfn_freq: 1 # GFN steps per batch
+energy_freq: 1 # hypernetwork steps per batch
+
+# --- reward R(G, theta) = P(D | G, theta, G_C, M) P(theta | G) P(G) ---
+# The batch log-likelihood is a sum, scaled by (#train transitions / batch size):
+# exact with a full batch. temperature divides it by temperature^2 (1 = true reward).
+temperature: 1.0
+# P(G): Bernoulli(rho) per free edge of each edge set.
+# P(theta | G): Gaussians per edge set, for feature biases and for the bias of Inf.
+# null = the datamodule's generating value (p_intra, theta_intra_mean, ...).
+rho_intra: null
+rho_self: null
+rho_contact: null
+theta_intra_mean: null
+theta_intra_std: null
+theta_self_mean: null
+theta_self_std: null
+theta_contact_mean: null
+theta_contact_std: null
+beta_feature_mean: null
+beta_feature_std: null
+beta_inf_mean: null
+beta_inf_std: null
+
+# --- evaluation ---
+reward_posterior_eval: False # tiny K only: TV between GFN samples and R(G, h(G)) / sum
