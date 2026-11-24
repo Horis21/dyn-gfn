@@ -47,3 +47,5 @@ torchdyn
 scipy
 pot
 scikit-learn
+networkx        # contact graph G_C and DAG utilities of the epidemic 2TPRM
+pgmpy==0.1.26   # template 2TBN sanity checks of the epidemic 2TPRM; last release supporting python 3.9
