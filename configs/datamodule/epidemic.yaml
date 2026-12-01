@@ -1,0 +1,50 @@
+_target_: src.datamodules.epidemic.EpidemicDataModule
+
+data_dir: ${data_dir} # data_dir is specified in config.yaml
+
+# --- sizes ---
+N: 20 # individuals
+K: 3 # anonymous binary features f_1..f_K; attribute index K is Inf
+T: 20 # slices per epidemic, t = 0..T-1 (gives T-1 transitions)
+n_epidemics: 100 # independent epidemics from the same (G*, theta*)
+
+# --- contact graph G_C: observed, static, not inferred ---
+p_contact: 0.2 # Erdos-Renyi G(N, p_contact)
+share_contact_graph: True # True: one G_C for all epidemics; False: a fresh G_C each
+
+# --- ground-truth template structure G*: Bernoulli per free edge ---
+p_intra: 0.3 # A_{i,t+1} -> B_{i,t+1} (acyclic via a random order over U)
+p_self: 0.3 # A_{i,t} -> B_{i,t+1} (Inf -> Inf is never in G)
+p_contact_edge: 0.3 # f_{j,t} -> Inf_{i,t+1} over contacts (infectivity); the Inf gate is fixed; no contact edges into features
+
+# --- ground-truth parameters: unconstrained Gaussians ---
+theta_intra_mean: 0.0
+theta_intra_std: 1.0
+theta_self_mean: 0.0
+theta_self_std: 1.0
+theta_contact_mean: 0.0
+theta_contact_std: 1.0
+beta_feature_mean: 0.0
+beta_feature_std: 1.0
+beta_inf_mean: -2.0 # sigmoid(beta_Inf) = baseline per-contact transmission probability
+beta_inf_std: 0.5
+
+# --- initial distribution P0 ---
+n_init_infected: 1 # exactly this many infected individuals at t=0, per epidemic
+p_init_features: 0.5 # iid Bernoulli for every feature at t=0
+
+# --- epidemic model and observation ---
+M: "SI" # only "SI"; "SIS" / "SIR" raise NotImplementedError
+infection_observation: "full" # only "full" (noise-free, everybody observed)
+
+# --- testing (the only kind of intervention) ---
+test_policy: "all" # "all": everybody tested every step (ignores B); null | "none": nobody; else NotImplementedError
+B: 0 # testing budget: max individuals tested per step
+
+seed: 42
+
+# --- loading ---
+train_val_test_split: [0.8, 0.1, 0.1] # fractions of epidemics; null = no split
+batch_size: 512
+num_workers: 0
+pin_memory: False

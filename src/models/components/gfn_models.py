@@ -64,7 +64,7 @@ class MLPFlow(nn.Module):
         # compute forward probabilities
         action_log_prob = self.forward_prob(representation).reshape(x.shape[0], -1)
 
-        # set pooling by averaging across row / col representations (TODO:
+        # set pooling by averaging across row / col representations (
         # attention / Transformer would be better)
         stop_log_prob = self.stop(representation)
 
@@ -197,7 +197,7 @@ class LinearTransformerFlow(nn.Module):
         action_log_prob = self.forward_prob(representation)
         action_log_prob = self.forward_linear(action_log_prob).reshape(x.shape[0], -1)
 
-        # set pooling by averaging across row / col representations (TODO:
+        # set pooling by averaging across row / col representations (
         # attention / Transformer would be better)
         stop_log_prob = self.stop(representation)
         stop_log_prob = torch.mean(stop_log_prob, dim=1)

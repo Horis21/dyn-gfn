@@ -154,8 +154,8 @@ wandb/
 slurm*.out
 
 # Ignores for public repor
-scripts/
-notebooks/
+#scripts/
+#notebooks/
 
 # AI
 .agents

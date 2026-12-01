@@ -624,7 +624,6 @@ class SimulatedDataModule(LightningDataModule):
             if not os.path.exists(self.folder):
                 os.makedirs(self.folder)
             torch.save({"data": self.data, "GC": self.GC}, data_path)
-        # TODO this is what is used in previous work, but its off by one?
         self.times = torch.linspace(0, T, T).repeat(n, 1)
         # self.times = torch.linspace(0, 1, T).repeat(n, 1)
         self.split_dataset([self.data, self.times, self.GC])
@@ -922,7 +921,6 @@ class SimulatedVelocityDataModule(SimulatedDataModule):
             if system == "linear" or system == "sigmoid_linear":
                 d.update({"A": A})
             torch.save(d, data_path)
-        # TODO this is what is used in previous work, but its off by one?
         self.split_dataset([self.data, self.velocity, self.GC])
 
     def split_dataset(self, tensors):

@@ -433,7 +433,6 @@ class CircleTestDataV3(EBData):
         # theta = (self.labels * np.pi / 4) + np.pi / 2
         theta += np.random.randn(*theta.shape) * self.r1
         # Move set 0 to a weird place for verification
-        # TODO remove
         # theta[self.labels == 0] += np.pi / 2
         theta[self.labels == 0] += np.random.randn(*theta.shape)[self.labels == 0] * 2
         theta[theta < 0] *= -1
@@ -625,7 +624,6 @@ class TreeTestData(CircleTestDataV3):
 
         x2d = np.stack([np.cos(theta), np.sin(theta)], axis=-1) * r
         # mask = (r > 1.0)
-        # TODO these reference paths could be improved to include better routing
         # along the manifold. Right now they are calculated using 1d and are just lifted into
         # 2d along the same radius. Trouble comes when the branch for the tree gets
         # Flipped over y=1, this gives opposite of expected radiuses.

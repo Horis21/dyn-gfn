@@ -49,7 +49,6 @@ class DistributionDataModule(LightningDataModule):
         self.nice_data = torch.tensor(self.nice_data, dtype=torch.float32).transpose(
             0, 1
         )
-        # TODO add support for jagged
         self.times = torch.tensor(
             dataset.get_unique_times(), dtype=torch.float32
         ).repeat(self.min_count, 1)
