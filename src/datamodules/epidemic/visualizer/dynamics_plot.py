@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.lines import Line2D
 
 from . import style
 from .analysis import active_contacts, first_infection_time
@@ -68,6 +69,54 @@ def animate_epidemic(
 
     anim = FuncAnimation(fig, draw, frames=Y.shape[0], interval=interval, blit=False)
     plt.close(fig)  # avoid a duplicate static figure in notebooks
+    return anim
+
+
+def animate_epidemics(
+    contact,
+    Xs: Sequence,
+    Ys: Sequence,
+    titles: Optional[Sequence[str]] = None,
+    pos: Optional[np.ndarray] = None,
+    ncols: Optional[int] = None,
+    panel_size: float = 3.6,
+    interval: int = 700,
+    **kwargs,
+):
+    """Side-by-side ``FuncAnimation`` of several epidemics on the same ``G_C``, all at the
+    same slice ``t`` in every frame (``Xs[e] [T, N, K]``, ``Ys[e] [T, N]``). Display with
+    ``HTML(anim.to_jshtml())``."""
+    Xs, Ys = [np.asarray(x) for x in Xs], [np.asarray(y) for y in Ys]
+    E, T = len(Ys), Ys[0].shape[0]
+    titles = list(titles) if titles is not None else [f"epidemic {e}" for e in range(E)]
+    pos = contact_layout(contact) if pos is None else pos
+    ncols = ncols or E
+    nrows = int(np.ceil(E / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(panel_size * ncols, panel_size * nrows + 0.9),
+                             squeeze=False, constrained_layout=True)
+    axes = axes.ravel()
+    for ax in axes[E:]:
+        ax.axis("off")
+    kwargs.setdefault("show_labels", False)
+    handles = [
+        Line2D([], [], marker="o", ls="", color=style.SUSCEPTIBLE, label="susceptible"),
+        Line2D([], [], marker="o", ls="", color=style.INFECTED, label="infected"),
+        Line2D([], [], color=style.EDGE_ACTIVE, lw=2, label="active contact"),
+        Line2D([], [], marker="s", ls="", mfc=style.FEATURE_ON, mec="#777777",
+               label="feature = 1 (chips $f_1..f_K$)"),
+    ]
+    fig.legend(handles=handles, loc="outside lower center", ncol=len(handles), fontsize=8.5)
+
+    def draw(t):
+        for ax, X, Y, name in zip(axes, Xs, Ys, titles):
+            ax.clear()
+            plot_contact_graph(contact, X[t], Y[t], pos=pos, ax=ax, show_legend=False, **kwargs)
+            ax.set_title(f"{name}\ninfected {int(Y[t].sum())}/{Y.shape[1]}", fontsize=10)
+        fig.suptitle(f"t = {t}", fontweight="bold")
+        return []
+
+    anim = FuncAnimation(fig, draw, frames=T, interval=interval, blit=False)
+    plt.close(fig)
     return anim
 
 

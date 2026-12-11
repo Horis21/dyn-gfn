@@ -19,6 +19,7 @@ from .analysis import (
 from .contact_plot import contact_layout, plot_contact_graph
 from .dynamics_plot import (
     animate_epidemic,
+    animate_epidemics,
     plot_epidemic_curves,
     plot_feature_prevalence,
     plot_snapshots,
@@ -32,6 +33,7 @@ __all__ = [
     "EpidemicVisualizer",
     "active_contacts",
     "animate_epidemic",
+    "animate_epidemics",
     "apply_style",
     "contact_layout",
     "first_infection_time",

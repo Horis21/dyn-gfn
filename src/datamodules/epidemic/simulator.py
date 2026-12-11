@@ -30,6 +30,8 @@ def simulate(
     n_epidemics: int,
     seed=None,
     test_policy: Optional[TestPolicy] = None,
+    X0: Optional[np.ndarray] = None,
+    Y0: Optional[np.ndarray] = None,
 ) -> Dict[str, np.ndarray]:
     """Simulate ``n_epidemics`` independent epidemics of ``T`` slices each.
 
@@ -40,6 +42,9 @@ def simulate(
         test_policy: ``None`` (nobody is tested) or :class:`AllTestPolicy` (everybody
             is tested at every step); other policies are not implemented. Testing
             does not change the dynamics.
+        X0, Y0: optional initial slice, ``[N, K]`` / ``[N]`` (shared) or
+            ``[n_epidemics, N, K]`` / ``[n_epidemics, N]``. Whatever is not given is
+            sampled from ``prm.p0`` (the draws do not depend on what is given).
 
     Returns:
         ``X`` ``[n_epidemics, T, N, K]`` int8, ``Y`` ``[n_epidemics, T, N]`` int8,
@@ -61,6 +66,10 @@ def simulate(
     X[:, 0], Y[:, 0] = prm.p0.sample(
         n_epidemics, N, K, np.random.default_rng(init_seed)
     )
+    if X0 is not None:
+        X[:, 0] = np.broadcast_to(np.asarray(X0, dtype=np.int8), (n_epidemics, N, K))
+    if Y0 is not None:
+        Y[:, 0] = np.broadcast_to(np.asarray(Y0, dtype=np.int8), (n_epidemics, N))
     C = torch.from_numpy(contact)
     test_all = isinstance(test_policy, AllTestPolicy)
     for t in range(T - 1):

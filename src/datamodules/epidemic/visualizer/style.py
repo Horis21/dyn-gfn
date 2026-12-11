@@ -17,7 +17,16 @@ EDGE_INACTIVE = "#C9C9C9"
 EDGE_ACTIVE = "#E45756"
 
 # template edge sets of the 2TPRM
-EDGE_COLORS = {"intra": "#1E9E3A", "self": "#1F4FBF", "contact": "#C62828"}
+# (colours of the proposal's Fig. 1: green intra, blue self, orange susceptibility,
+# red infectivity)
+EDGE_COLORS = {
+    "intra": "#1E8A1E",
+    "self": "#1A1AA6",
+    "susceptibility": "#E07000",
+    "contact": "#B71C1C",
+}
+REFERENCE_COLOR = "#8C8C8C"
+AGG_INPUT_COLOR = "#8F8F8F"
 GATE_COLOR = "#222222"
 FIXED_COLOR = "#8A8A8A"
 
