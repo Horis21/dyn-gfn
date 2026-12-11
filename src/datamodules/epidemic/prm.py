@@ -10,11 +10,18 @@ Conventions:
   edge sets ordered ``INTRA, SELF, CONTACT``. ``theta`` has the same layout.
 * Contact graph ``G_C``: symmetric 0/1 ``[N, N]`` (or ``[..., N, N]``) with zero
   diagonal; ``contact[i, j] = Exists_ji``. It is an input, never part of ``G``.
+* CPD (``cpd``): ``"linear"`` (proposal Sec. 6.10, option 1 for the infection) or
+  ``"nonlinear"`` (Sec. 1.4.1): the linear logistic CPD plus one interaction
+  parameter ``theta_S`` per set ``S`` of learned parents with ``2 <= |S| <= d``
+  (``d = max_order``), contributing ``theta_S * prod_{U in S} x_U`` to the logit.
+  A parent ``U`` is an ``(edge set, attribute)`` pair; ``theta_S = 0`` for every
+  ``S`` recovers the linear CPD.
 """
 
 from dataclasses import dataclass, field
+from itertools import combinations
 from math import comb, log
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import networkx as nx
 import numpy as np
@@ -25,6 +32,10 @@ INTRA, SELF, CONTACT = 0, 1, 2
 EDGE_SETS = ("intra", "self", "contact")
 INF_NAME = "Inf"
 DTYPE = torch.float64
+CPDS = ("linear", "nonlinear")
+
+Parent = Tuple[int, int]  # (edge set, attribute)
+InteractionKey = Tuple[int, Tuple[Parent, ...]]  # (child, sorted parent set S)
 
 
 # --------------------------------------------------------------------- epidemic model
@@ -160,6 +171,14 @@ class TwoTPRM:
         beta: ``(K+1,)`` float64, one bias per attribute.
         model: name of the epidemic model ``M`` (only ``"SI"``).
         p0: the initial distribution.
+        cpd: ``"nonlinear"`` (default, proposal Sec. 1.4.1) or ``"linear"``
+            (Sec. 6.10, option 1).
+        max_order: maximal interaction order ``d`` of the non-linear CPD; ``None``
+            means ``d = |Pa|`` (the full, tabular-equivalent model).
+        theta_interaction: ``{(child, S): theta_S}`` for the non-linear CPD, ``S`` a
+            sorted tuple of parents ``(edge set, attribute)`` of ``child`` in ``G``
+            with ``2 <= |S| <= d``. Missing sets have ``theta_S = 0``; must be empty
+            for the linear CPD.
     """
 
     G: np.ndarray
@@ -167,6 +186,9 @@ class TwoTPRM:
     beta: np.ndarray
     model: str = "SI"
     p0: InitialDistribution = field(default_factory=InitialDistribution)
+    cpd: str = "nonlinear"
+    max_order: Optional[int] = 2
+    theta_interaction: Dict[InteractionKey, float] = field(default_factory=dict)
 
     def __post_init__(self):
         self.G = np.asarray(self.G).astype(np.int64)
@@ -174,6 +196,16 @@ class TwoTPRM:
         self.beta = np.asarray(self.beta, dtype=np.float64)
         if isinstance(self.p0, dict):
             self.p0 = InitialDistribution(**self.p0)
+        if self.cpd not in CPDS:
+            raise ValueError(f"Unknown cpd {self.cpd!r}, expected one of {CPDS}")
+        if self.max_order is not None:
+            self.max_order = int(self.max_order)
+            if self.max_order < 1:
+                raise ValueError("max_order must be >= 1 or None")
+        self.theta_interaction = {
+            (int(b), tuple(sorted((int(e), int(a)) for e, a in S))): float(w)
+            for (b, S), w in dict(self.theta_interaction).items()
+        }
         K = self.K
         if self.G.shape != (3, K + 1, K + 1) or self.theta.shape != self.G.shape:
             raise ValueError("G and theta must have shape (3, K+1, K+1)")
@@ -187,6 +219,13 @@ class TwoTPRM:
             raise ValueError("The intra-slice edge set must be acyclic")
         if (self.theta[~self.param_mask()] != 0).any():
             raise ValueError("theta must be 0 off the parameterised edges")
+        valid = set(self.interaction_keys())
+        unknown = [k for k in self.theta_interaction if k not in valid]
+        if unknown:
+            raise ValueError(
+                f"theta_interaction has sets that are not interactions of G under "
+                f"cpd={self.cpd!r}, max_order={self.max_order}: {unknown}"
+            )
 
     # ---------------------------------------------------------------- bookkeeping
     @property
@@ -206,6 +245,41 @@ class TwoTPRM:
         """``(3, K+1, K+1)`` bool: edges of ``G`` that carry a ``theta``."""
         return self.G.astype(bool) & ~fixed_edge_mask(self.K)
 
+    def parents(self, b: int) -> List[Parent]:
+        """Learned parents ``(edge set, attribute)`` of attribute ``b``, sorted.
+
+        For a feature: ``(INTRA, A)`` = ``A_{i,t+1}``, ``(SELF, A)`` = ``A_{i,t}``. For
+        ``Inf``: ``(SELF, A)`` = susceptibility ``A_{i,t}``, ``(CONTACT, A)`` =
+        infectivity ``A_{j,t}`` of neighbour ``j`` (the fixed gate is excluded).
+        """
+        pm = self.param_mask()
+        return [(e, int(a)) for e in range(3) for a in np.flatnonzero(pm[e, b])]
+
+    def interaction_sets(self, b: int) -> List[Tuple[Parent, ...]]:
+        """Parent sets ``S`` of ``b`` with ``2 <= |S| <= d`` (empty if linear)."""
+        if self.cpd == "linear":
+            return []
+        pa = self.parents(b)
+        d = len(pa) if self.max_order is None else min(self.max_order, len(pa))
+        return [S for r in range(2, d + 1) for S in combinations(pa, r)]
+
+    def interaction_keys(self) -> List[InteractionKey]:
+        """All ``(child, S)`` that carry an interaction parameter, in a fixed order."""
+        return [(b, S) for b in range(self.K + 1) for S in self.interaction_sets(b)]
+
+    def _interaction_logit(self, b: int, value):
+        """``sum_S theta_S prod_{U in S} value(U)`` (``0.`` if there is none)."""
+        out = 0.0
+        for S in self.interaction_sets(b):
+            w = self.theta_interaction.get((b, S), 0.0)
+            if w == 0.0:
+                continue
+            term = value(S[0])
+            for U in S[1:]:
+                term = term * value(U)
+            out = out + w * term
+        return out
+
     def _intra_digraph(self) -> nx.DiGraph:
         # G is [child, parent]; networkx wants [source, target]
         return nx.from_numpy_array(self.G[INTRA].T, create_using=nx.DiGraph)
@@ -224,6 +298,9 @@ class TwoTPRM:
                 n_init_infected=self.p0.n_init_infected,
                 p_init_features=self.p0.p_init_features,
             ),
+            cpd=self.cpd,
+            max_order=self.max_order,
+            theta_interaction=dict(self.theta_interaction),
         )
 
     @classmethod
@@ -246,16 +323,33 @@ class TwoTPRM:
         only the intra-slice parents of ``b`` are read from ``S_next``.
         """
         W, beta = self._weights()
-        return self._eta(b, S_t, S_next, W, beta)
 
-    def log_escape(self, S_t, S_next, contact) -> torch.Tensor:
-        """``log prod_{j in I_{i,t}} (1 - p_{ji,t})``, ``[..., N]`` (0 if ``I`` empty)."""
+        def value(U):
+            e, a = U
+            return S_next[..., a] if e == INTRA else S_t[..., a]
+
+        return self._eta(b, S_t, S_next, W, beta) + self._interaction_logit(b, value)
+
+    def transmission_logits(self, S_t, S_next) -> torch.Tensor:
+        """Per-neighbour logit ``eta_{ji,t}``, ``[..., i, j]``, including the interaction
+        terms of the non-linear CPD. Ignores who is infected and who is in contact."""
         W, beta = self._weights()
         K = self.K
         eta = self._eta(K, S_t, S_next, W, beta)  # susceptibility of i
         infectivity = S_t[..., :K] @ W[CONTACT, K, :K]  # of j
-        infected_contact = contact.to(DTYPE) * S_t[..., None, :, K]  # [..., i, j]
-        log_1m_p = F.logsigmoid(-(eta[..., :, None] + infectivity[..., None, :]))
+        logit = eta[..., :, None] + infectivity[..., None, :]  # [..., i, j]
+
+        def value(U):  # z_{U,ji}: own feature of i or feature of neighbour j
+            e, a = U
+            return S_t[..., :, None, a] if e == SELF else S_t[..., None, :, a]
+
+        return logit + self._interaction_logit(K, value)
+
+    def log_escape(self, S_t, S_next, contact) -> torch.Tensor:
+        """``log prod_{j in I_{i,t}} (1 - sigma(eta_{ji,t}))``, ``[..., N]`` (0 if
+        ``I`` empty), with ``eta_{ji,t}`` from :meth:`transmission_logits`."""
+        infected_contact = contact.to(DTYPE) * S_t[..., None, :, self.K]  # [..., i, j]
+        log_1m_p = F.logsigmoid(-self.transmission_logits(S_t, S_next))
         return (infected_contact * log_1m_p).sum(-1)
 
     def attribute_log_probs(self, b: int, S_t, S_next, contact):
@@ -414,14 +508,19 @@ def sample_two_tprm(
     p_intra: float = 0.3,
     p_self: float = 0.3,
     p_contact_edge: float = 0.3,
-    theta_intra: Tuple[float, float] = (0.0, 1.0),
-    theta_self: Tuple[float, float] = (0.0, 1.0),
-    theta_contact: Tuple[float, float] = (0.0, 1.0),
+    theta_intra: Tuple[float, float] = (0.0, 3.0),
+    theta_self: Tuple[float, float] = (0.0, 3.0),
+    theta_contact: Tuple[float, float] = (0.0, 3.0),
     beta_feature: Tuple[float, float] = (0.0, 1.0),
     beta_inf: Tuple[float, float] = (-2.0, 0.5),
     model: str = "SI",
     n_init_infected: int = 1,
     p_init_features: float = 0.5,
+    cpd: str = "nonlinear",
+    max_order: Optional[int] = 2,
+    theta_interaction: Tuple[float, float] = (0.0, 1.0),
+    theta_min: float = 1.0,
+    feature_persistence: float = 4.0,
     seed=None,
 ) -> TwoTPRM:
     """Sample a random ground truth ``(G*, theta*, beta*)``.
@@ -429,10 +528,29 @@ def sample_two_tprm(
     Each free edge of edge set ``e`` is present with probability ``p_e``. Intra-slice
     edges ``A -> B`` are only allowed if ``A`` precedes ``B`` in a random order over
     ``U`` (acyclic by construction). The transmission gate is always present.
-    ``theta_*`` / ``beta_*`` are ``(mean, std)`` of unconstrained Gaussians.
+    ``theta_*`` / ``beta_*`` are ``(mean, std)`` of unconstrained Gaussians. For
+    ``cpd="nonlinear"`` every interaction set of ``G*`` (up to order ``max_order``)
+    gets a ``theta_S`` from ``theta_interaction``; these are drawn after the linear
+    parameters, so the linear part is the same as for ``cpd="linear"`` and a seed.
+
+    Two options make the ground truth easier to identify (on by default; 0 turns one
+    off). They work with either CPD and consume no random numbers, so a seed gives the same
+    Gaussian draws with or without them.
+
+    * ``theta_min``: every present edge gets ``|theta| >= theta_min`` (sign kept, a zero
+      weight becomes positive). It applies to the edge weights ``theta``, not to the
+      interaction weights ``theta_S``.
+    * ``feature_persistence`` (``p``): every feature gets a self edge
+      ``f_{k,t} -> f_{k,t+1}`` with ``theta = p`` and its bias is lowered by ``p / 2``.
+      That edge takes no part in interactions (``theta_S = 0`` for every ``S`` containing
+      it), so its effect stays purely additive under the non-linear CPD too. With no
+      other active parent a feature stays at 1 with probability ``sigmoid(beta + p/2)``
+      and at 0 with ``sigmoid(p/2 - beta)``, ``beta`` being the sampled bias.
     """
     if K < 0:
         raise ValueError("Need K >= 0")
+    if theta_min < 0 or feature_persistence < 0:
+        raise ValueError("theta_min and feature_persistence must be >= 0")
     rng = np.random.default_rng(seed)
     rank = rng.permutation(K + 1)
     G = (
@@ -442,7 +560,6 @@ def sample_two_tprm(
     G[INTRA] &= rank[None, :] < rank[:, None]  # [child, parent]: parent first
     G &= free_edge_mask(K)
 
-    # TODO: maybe clip theta and initialize theta with some kind of entropy or distinguishable criterion
     theta = np.stack(
         [
             rng.normal(mean, std, size=(K + 1, K + 1))
@@ -451,10 +568,31 @@ def sample_two_tprm(
     )
     beta = rng.normal(beta_feature[0], beta_feature[1], size=K + 1)
     beta[K] = rng.normal(beta_inf[0], beta_inf[1])
-    return TwoTPRM(
+    if theta_min > 0:  # keep the sign, push |theta| up to theta_min
+        sign = np.where(theta >= 0, 1.0, -1.0)
+        theta = sign * np.maximum(np.abs(theta), theta_min)
+    prm = TwoTPRM(
         G=G | fixed_edge_mask(K),
         theta=theta * G,
         beta=beta,
         model=model,
         p0=InitialDistribution(int(n_init_infected), float(p_init_features)),
+        cpd=cpd,
+        max_order=max_order,
     )
+    keys = prm.interaction_keys()
+    values = rng.normal(theta_interaction[0], theta_interaction[1], size=len(keys))
+    prm.theta_interaction = {k: float(v) for k, v in zip(keys, values)}
+
+    if feature_persistence > 0:  # added after the draws, so they do not shift
+        for k in range(K):
+            prm.G[SELF, k, k] = 1
+            prm.theta[SELF, k, k] = feature_persistence
+            prm.beta[k] -= feature_persistence / 2
+        # an already sampled f_k -> f_k edge may have had interactions: drop them
+        prm.theta_interaction = {
+            (b, S): w
+            for (b, S), w in prm.theta_interaction.items()
+            if b == K or (SELF, b) not in S
+        }
+    return prm

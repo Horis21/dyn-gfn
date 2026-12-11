@@ -3,7 +3,7 @@
 import numpy as np
 import torch
 
-from ..prm import CONTACT, TwoTPRM
+from ..prm import TwoTPRM
 
 
 def active_contacts(contact: np.ndarray, Y_t: np.ndarray):
@@ -17,16 +17,14 @@ def active_contacts(contact: np.ndarray, Y_t: np.ndarray):
 def transmission_probs(prm: TwoTPRM, X_t, Y_t, contact) -> np.ndarray:
     """``p[j, i]``: probability that infected ``j`` infects susceptible ``i`` in one step.
 
-    ``p_ji = sigmoid(eta_i + infectivity_j)`` where ``eta_i`` is the susceptibility of
-    ``i`` (bias + self edges from its own features) and ``infectivity_j`` the contact
-    edges from the features of ``j``. Zero where ``Exists = 0``.
+    ``p_ji = sigmoid(eta_ji)`` with the logit of the model's CPD: susceptibility of
+    ``i``, infectivity of ``j`` and, for the non-linear CPD, their interactions. Zero
+    where ``Exists = 0``.
     """
     S_t = prm._state(X_t, Y_t)
-    W, beta = prm._weights()
     K = prm.K
-    eta = prm._eta(K, S_t, torch.zeros_like(S_t), W, beta)  # [N]  susceptibility of i
-    infectivity = S_t[..., :K] @ W[CONTACT, K, :K]  # [N]  of j
-    p = torch.sigmoid(eta[None, :] + infectivity[:, None])  # [j, i]
+    # includes the interaction terms of the non-linear CPD; Inf has no intra parents
+    p = torch.sigmoid(prm.transmission_logits(S_t, torch.zeros_like(S_t))).T  # [j, i]
     mask = torch.as_tensor(np.asarray(contact), dtype=p.dtype) * S_t[:, K, None]
     mask = mask * (1 - S_t[None, :, K])
     return (p * mask).numpy()

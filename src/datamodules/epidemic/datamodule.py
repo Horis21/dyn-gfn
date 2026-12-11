@@ -73,15 +73,21 @@ class EpidemicDataModule(LightningDataModule):
         p_self: float = 0.3,
         p_contact_edge: float = 0.3,
         theta_intra_mean: float = 0.0,
-        theta_intra_std: float = 1.0,
+        theta_intra_std: float = 3.0,
         theta_self_mean: float = 0.0,
-        theta_self_std: float = 1.0,
+        theta_self_std: float = 3.0,
         theta_contact_mean: float = 0.0,
-        theta_contact_std: float = 1.0,
+        theta_contact_std: float = 3.0,
         beta_feature_mean: float = 0.0,
         beta_feature_std: float = 1.0,
         beta_inf_mean: float = -2.0,
         beta_inf_std: float = 0.5,
+        cpd: str = "nonlinear",
+        max_order: Optional[int] = 2,
+        theta_interaction_mean: float = 0.0,
+        theta_interaction_std: float = 1.0,
+        theta_min: float = 1.0,
+        feature_persistence: float = 4.0,
         n_init_infected: int = 1,
         p_init_features: float = 0.5,
         M: str = "SI",
@@ -100,6 +106,13 @@ class EpidemicDataModule(LightningDataModule):
         """
         Args:
             T: number of slices per epidemic (``T - 1`` transitions).
+            cpd: ``"nonlinear"`` (logistic CPD with interaction terms, default) or
+                ``"linear"``. See :class:`TwoTPRM`.
+            max_order: maximal interaction order ``d`` of the non-linear CPD
+                (2 = pairwise; ``None`` = all orders).
+            theta_min: minimum ``|theta|`` of every present edge (default 1; 0 = off).
+            feature_persistence: weight of a self edge ``f_k -> f_k`` added to every
+                feature (default 4; 0 = off). See :func:`sample_two_tprm`.
             share_contact_graph: one ``G_C`` for all epidemics, else one per epidemic.
             test_policy, B: testing policy and its per-step budget. ``"all"`` tests
                 everybody at every step (ignores ``B``); ``None`` / ``"none"`` tests
@@ -142,6 +155,11 @@ class EpidemicDataModule(LightningDataModule):
                 theta_contact=(theta_contact_mean, theta_contact_std),
                 beta_feature=(beta_feature_mean, beta_feature_std),
                 beta_inf=(beta_inf_mean, beta_inf_std),
+                cpd=cpd,
+                max_order=max_order,
+                theta_interaction=(theta_interaction_mean, theta_interaction_std),
+                theta_min=theta_min,
+                feature_persistence=feature_persistence,
                 model=M,
                 n_init_infected=n_init_infected,
                 p_init_features=p_init_features,

@@ -19,15 +19,25 @@ p_contact_edge: 0.3 # f_{j,t} -> Inf_{i,t+1} over contacts (infectivity); the In
 
 # --- ground-truth parameters: unconstrained Gaussians ---
 theta_intra_mean: 0.0
-theta_intra_std: 1.0
+theta_intra_std: 3.0
 theta_self_mean: 0.0
-theta_self_std: 1.0
+theta_self_std: 3.0
 theta_contact_mean: 0.0
-theta_contact_std: 1.0
+theta_contact_std: 3.0
 beta_feature_mean: 0.0
 beta_feature_std: 1.0
 beta_inf_mean: -2.0 # sigmoid(beta_Inf) = baseline per-contact transmission probability
 beta_inf_std: 0.5
+
+# --- make the ground truth easier to identify (0 turns an option off) ---
+theta_min: 1.0 # every present edge gets |theta| >= theta_min (sign kept)
+feature_persistence: 4.0 # > 0 adds a self edge f_k -> f_k with this weight to every feature (bias -= weight / 2)
+
+# --- CPD ---
+cpd: "nonlinear" # "nonlinear": logistic + interaction terms (proposal 1.4.1); "linear": proposal 6.10
+max_order: 2 # interaction order d of the nonlinear CPD (2 = pairwise; null = all orders)
+theta_interaction_mean: 0.0
+theta_interaction_std: 1.0
 
 # --- initial distribution P0 ---
 n_init_infected: 1 # exactly this many infected individuals at t=0, per epidemic
