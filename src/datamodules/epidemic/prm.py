@@ -497,9 +497,27 @@ class TwoTPRM:
 
 
 # ------------------------------------------------------------------ ground-truth sampling
-def sample_contact_graph(N: int, p_contact: float, seed: int) -> np.ndarray:
-    """Erdos-Renyi ``G(N, p_contact)`` as a symmetric ``[N, N]`` int64 matrix."""
+def sample_contact_graph(
+    N: int, p_contact: float, seed: int, connected: bool = True
+) -> np.ndarray:
+    """Erdos-Renyi ``G(N, p_contact)`` as a symmetric ``[N, N]`` int64 matrix.
+
+    With ``connected`` (default) the components of the sampled graph are joined into
+    one: taken in a random order, each component gets one edge between a random node
+    of it and a random node of the components joined before it. This adds exactly
+    ``n_components - 1`` edges, so a sparse graph (small ``p_contact``) has no isolated
+    people or unreachable groups, and a graph that is already connected is unchanged.
+    """
     graph = nx.erdos_renyi_graph(N, p_contact, seed=seed)
+    if connected and N > 1:
+        rng = np.random.default_rng(seed)
+        comps = [sorted(c) for c in nx.connected_components(graph)]
+        order = rng.permutation(len(comps))
+        joined = list(comps[order[0]])
+        for k in order[1:]:
+            comp = comps[k]
+            graph.add_edge(int(rng.choice(comp)), int(rng.choice(joined)))
+            joined.extend(comp)
     return nx.to_numpy_array(graph, nodelist=range(N), dtype=np.int64)
 
 

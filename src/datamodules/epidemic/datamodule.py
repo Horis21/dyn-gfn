@@ -69,6 +69,7 @@ class EpidemicDataModule(LightningDataModule):
         n_epidemics: int = 100,
         share_contact_graph: bool = True,
         p_contact: float = 0.2,
+        connected_contact_graph: bool = True,
         p_intra: float = 0.3,
         p_self: float = 0.3,
         p_contact_edge: float = 0.3,
@@ -114,6 +115,8 @@ class EpidemicDataModule(LightningDataModule):
             feature_persistence: weight of a self edge ``f_k -> f_k`` added to every
                 feature (default 4; 0 = off). See :func:`sample_two_tprm`.
             share_contact_graph: one ``G_C`` for all epidemics, else one per epidemic.
+            connected_contact_graph: join the components of every sampled ``G_C`` so
+                that the graph is connected (see :func:`sample_contact_graph`).
             test_policy, B: testing policy and its per-step budget. ``"all"`` tests
                 everybody at every step (ignores ``B``); ``None`` / ``"none"`` tests
                 nobody; anything else raises ``NotImplementedError``. Infection is
@@ -168,7 +171,7 @@ class EpidemicDataModule(LightningDataModule):
             n_graphs = 1 if share_contact_graph else n_epidemics
             graph_seeds = contact_seed.generate_state(n_graphs)
             contact = np.stack(
-                [sample_contact_graph(N, p_contact, int(s)) for s in graph_seeds]
+                [sample_contact_graph(N, p_contact, int(s), connected_contact_graph) for s in graph_seeds]
             )
             contact = contact[0] if share_contact_graph else contact
             sim = simulate(self.prm, contact, T, n_epidemics, sim_seed, policy)

@@ -10,6 +10,7 @@ n_epidemics: 100 # independent epidemics from the same (G*, theta*)
 
 # --- contact graph G_C: observed, static, not inferred ---
 p_contact: 0.2 # Erdos-Renyi G(N, p_contact)
+connected_contact_graph: True # join the components with one edge each, so nobody is isolated even for small p_contact
 share_contact_graph: True # True: one G_C for all epidemics; False: a fresh G_C each
 
 # --- ground-truth template structure G*: Bernoulli per free edge ---
